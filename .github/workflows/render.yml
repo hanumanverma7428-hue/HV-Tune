@@ -21,6 +21,9 @@ on:
       quality:
         description: POV-Ray quality
         default: "4"
+      module:
+        description: Scene module (render_black_hole, render_two_suns, ...)
+        default: "render_black_hole"
 
 jobs:
   render:
@@ -45,7 +48,7 @@ jobs:
           python3 render_frame.py --scene ${{ matrix.scene }} \
             --width ${{ inputs.width }} --height ${{ inputs.height }} \
             --seconds ${{ inputs.seconds }} --scene-seconds 5 \
-            --aa ${{ inputs.aa }} --quality ${{ inputs.quality }} \
+            --aa ${{ inputs.aa }} --quality ${{ inputs.quality }} --module ${{ inputs.module }} \
             --threads 4 --out frames
       - name: Zip frames
         run: |

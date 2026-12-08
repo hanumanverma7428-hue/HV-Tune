@@ -8,7 +8,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import render_black_hole as bh  # noqa: E402
+import importlib  # noqa: E402
 
 
 def main():
@@ -22,8 +22,10 @@ def main():
     ap.add_argument("--quality", type=int, default=4)
     ap.add_argument("--aa", type=float, default=0.1)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--module", default="render_black_hole")
     ap.add_argument("--out", default="frames")
     a = ap.parse_args()
+    bh = importlib.import_module(a.module)
 
     seconds = a.seconds if a.seconds is not None else a.scene_seconds
     n = int(round(seconds * a.fps))
