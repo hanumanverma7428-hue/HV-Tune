@@ -22,7 +22,7 @@ r.SCENES = [
     {"name": "event_horizon_approach", "camera": [((-9, 2.5, -12), (0, .4, 0)), ((-6, 1.8, -9), (0, .4, 0)), ((-3.5, 1.2, -6.5), (0, .4, 0))]},
     {"name": "accretion_disk", "camera": [((-5, 3.5, -8), (0, .2, 0)), ((-3.5, 2.5, -6), (0, .2, 0)), ((-2, 1.4, -4.2), (0, .2, 0))]},
     {"name": "gravitational_lensing", "camera": [((-2.5, .8, -5), (0, .3, 0)), ((-1.4, .5, -3.6), (0, .3, 0)), ((-.8, .3, -2.7), (0, .3, 0))]},
-    {"name": "horizon_descent", "camera": [((-.5, .15, -2.2), (0, .2, 0)), ((0, .1, -1.4), (0, .2, 0)), ((0, .05, -.9), (0, .2, 0))]},
+    {"name": "horizon_descent", "camera": [((-6.0, 1.5, -7.0), (0, .2, 0)), ((-4.6, 1.0, -5.6), (0, .2, 0)), ((-3.4, .7, -4.4), (0, .2, 0))]},
 ]
 r.TITLE = TITLE
 
@@ -32,12 +32,14 @@ def stars_shell(n=160, seed=17, near_hole=0.0):
     import random
     rnd = random.Random(seed)
     out = []
+    tints = [(1, 1, 1), (.8, .86, 1), (1, .9, .75), (1, .78, .7)]
     for _ in range(n):
         x = rnd.uniform(-40, 40); y = rnd.uniform(-20, 20); z = rnd.uniform(18, 60)
         if near_hole > 0:
             ang = rnd.uniform(0, 6.283); rad = rnd.uniform(1.8, 3.2)
             x = rad * __import__("math").cos(ang); y = rad * __import__("math").sin(ang) * .55
-        out.append(r.sphere((x, y, z), rnd.uniform(.02, .06), (1, 1, 1), "diffuse .2", "no_shadow"))
+        out.append(r.sphere((x, y, z), rnd.uniform(.02, .07), rnd.choice(tints),
+                            "diffuse .2", "no_shadow"))
     return "".join(out)
 
 
@@ -47,22 +49,35 @@ def black_hole(radius=1.0, disk=True, ring=True, glow=1.0):
     p += (f"sphere {{ <0,0,0>, {radius:.3f} pigment {{ color rgb <0,0,0> }} "
           "finish { diffuse 0 ambient 0 } no_shadow }\n")
     if disk:
-        # Thin accretion disk, slightly tilted, warm light.
-        p += (f"torus {{ {radius*1.7:.3f}, {radius*0.10:.3f} "
-              f"pigment {{ color rgb <1.0,.52,.12>*{glow:.3f} }} "
-              "finish { diffuse .4 } rotate <68,0,0> no_shadow }\n")
-        p += (f"torus {{ {radius*2.0:.3f}, {radius*0.07:.3f} "
-              f"pigment {{ color rgb <1.0,.32,.06>*{glow*.8:.3f} }} "
-              "finish { diffuse .4 } rotate <68,0,0> no_shadow }\n")
-        # Doppler-bright side (approaching material looks brighter).
-        p += (f"torus {{ {radius*1.85:.3f}, {radius*0.06:.3f} "
-              f"pigment {{ color rgb <1.0,.85,.55>*{glow:.3f} }} "
-              "finish { diffuse .3 } rotate <68,0,0> translate <-0.25,0,0> no_shadow }\n")
+        # Layered accretion disk: hot inner bands -> cooler outer bands.
+        n = 9
+        for k in range(n):
+            rr = radius * (1.35 + k * .17)
+            thick = radius * (.055 - k * .004)
+            heat = 1.0 - k / (n - 1)
+            col = (1.0, .38 + .55 * heat, .06 + .5 * heat)
+            tex = (f"pigment {{ granite color_map {{ [0 color rgb <{col[0]:.2f},{col[1]:.2f},{col[2]:.2f}>*{glow:.3f}] "
+                   f"[.6 color rgb <{min(1,col[0]):.2f},{min(1,col[1]*.8):.2f},{col[2]*.6:.2f}>*{glow:.3f}] "
+                   "[1 color rgb <0,0,0>] } scale .8 turbulence .35 } finish { diffuse .35 }")
+            p += f"torus {{ {rr:.3f}, {max(thick, .015):.3f} {tex} rotate <72,0,{k*3:.1f}> no_shadow }}\n"
+        # Doppler-bright approaching side.
+        p += (f"torus {{ {radius*1.6:.3f}, {radius*0.045:.3f} "
+              f"pigment {{ color rgb <1.0,.92,.70>*{glow:.3f} }} "
+              "finish { diffuse .25 } rotate <72,0,0> translate <-0.22,0,0> no_shadow }\n")
+        # Soft bloom: transparent shells around the disk.
+        for k in range(12):
+            import math as _m
+            ang = k / 12 * 2 * _m.pi
+            pos = (1.9 * _m.cos(ang), .15 * _m.sin(ang * 2), 1.9 * _m.sin(ang))
+            p += (f"sphere {{ <{pos[0]:.3f},{pos[1]:.3f},{pos[2]:.3f}>, .55 "
+                  f"pigment {{ color rgbt <1.0,.55,.2,{0.85:.2f}> }} finish {{ diffuse .1 }} "
+                  "hollow no_shadow }\n")
     if ring:
         # Photon ring: thin bright circle right outside the horizon.
-        p += (f"torus {{ {radius*1.16:.3f}, {radius*0.018:.3f} "
-              f"pigment {{ color rgb <1.0,.88,.62>*{glow:.3f} }} finish {{ diffuse .2 }} "
-              "rotate <90,0,0> no_shadow }\n")
+        for k, rr in enumerate((1.10, 1.16, 1.22)):
+            p += (f"torus {{ {radius*rr:.3f}, {radius*(0.012 + k*0.004):.3f} "
+                  f"pigment {{ color rgb <1.0,.88,.62>*{glow:.3f} }} finish {{ diffuse .2 }} "
+                  "rotate <90,0,0> no_shadow }\n")
     return p
 
 
@@ -79,6 +94,11 @@ def base(aspect, cam, look, angle=50, disk=True):
     p += "global_settings { assumed_gamma 1.0 max_trace_level 4 }\n"
     p += f"camera {{ location {r.vec(cam)} look_at {r.vec(look)} angle {angle} right <{aspect:.4f},0,0> up <0,1,0> }}\n"
     p += "background { color rgb <.005,.006,.012> }\n"
+    p += ("sky_sphere { pigment { gradient y color_map { "
+          "[0 color rgb <0.02,0.015,0.045>] [.5 color rgb <0.012,0.012,0.03>] [1 color rgb <0.03,0.02,0.05>] "
+          "} scale 2 translate -1 } }\n")
+    p += ("sky_sphere { pigment { bozo color_map { [0 color rgbt <0,0,0,1>] [0.55 color rgbt <0.16,0.10,0.30,0.72>] "
+          "[1 color rgbt <0.05,0.10,0.25,0.80>] } scale 1.6 turbulence .5 } }\n")
     p += stars_shell()
     p += lights(disk)
     return p
