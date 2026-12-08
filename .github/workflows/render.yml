@@ -1,0 +1,57 @@
+name: HV Tune 4K voiceless 3D render
+
+# Renders the Black Hole Short scene-by-scene in parallel on GitHub runners.
+# Voiceless: only POV-Ray visuals; music is added on the phone after download.
+
+on:
+  workflow_dispatch:
+    inputs:
+      width:
+        description: Frame width
+        default: "2160"
+      height:
+        description: Frame height
+        default: "3840"
+      seconds:
+        description: Seconds per scene
+        default: "5"
+      aa:
+        description: Anti-aliasing
+        default: "0.1"
+      quality:
+        description: POV-Ray quality
+        default: "4"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install POV-Ray
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y povray povray-includes
+          povray --version 2>&1 | head -2 || true
+      - name: Render scene ${{ matrix.scene }}
+        run: |
+          python3 render_frame.py --scene ${{ matrix.scene }} \
+            --width ${{ inputs.width }} --height ${{ inputs.height }} \
+            --seconds ${{ inputs.seconds }} --scene-seconds 5 \
+            --aa ${{ inputs.aa }} --quality ${{ inputs.quality }} \
+            --threads 4 --out frames
+      - name: Zip frames
+        run: |
+          cd frames && zip -q -r ../scene-${{ matrix.scene }}.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scene-${{ matrix.scene }}
+          path: scene-${{ matrix.scene }}.zip
+          retention-days: 7
